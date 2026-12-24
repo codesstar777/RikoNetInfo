@@ -1,130 +1,109 @@
-const crypto = require('crypto');
-// ===== CONFIGURAÇÃO: cole aqui a URL e o token do seu banco Upstash =====
-const U = 'COLE_AQUI_A_URL';
-const T = 'COLE_AQUI_O_TOKEN';
-const PIN = '020414', BOT = 'rikonet', SEC = 'rikonet-segredo-' + PIN;
-// ========================================================================
-const pipe = async q => (await (await fetch(U + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + T }, body: JSON.stringify(q) })).json()).map(x => x.result);
-const sign = t => crypto.createHmac('sha256', SEC).update(String(t)).digest('hex');
-const ok = tk => {
-  const [t, s] = String(tk || '').split('.');
-  if (!(Number(t) > Date.now()) || !s) return false;
-  const e = sign(t);
-  return s.length === e.length && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(e));
-};
-
-module.exports = async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const a = req.query.a, b = req.body || {}, S = (c, j) => res.status(c).json(j);
-  try {
-    if (!U.startsWith('http') || T.startsWith('COLE')) return S(500, { e: 'Cole a URL e o token do Upstash no api/index.js' });
-
-    if (a === 'login') {
-      const k = 'tries:' + String(req.headers['x-forwarded-for'] || 'x').split(',')[0].trim();
-      const [n] = await pipe([['INCR', k], ['EXPIRE', k, 900]]);
-      if (n > 5) return S(429, { e: 'Muitas tentativas. Espere 15 minutos.' });
-      if (String(b.pin) !== PIN) return S(401, { e: 'PIN errado' });
-      await pipe([['DEL', k]]);
-      const t = Date.now() + 12 * 3600 * 1000;
-      return S(200, { t: t + '.' + sign(t) });
-    }
-
-    if (a === 'bot') {
-      if (req.headers['x-bot-key'] !== BOT) return S(401, {});
-      const q = [];
-      if (b.hb) q.push(['SET', 'status', JSON.stringify({ ...b.hb, t: Date.now() })]);
-      if (b.logs && b.logs.length) q.push(['LPUSH', 'logs', ...b.logs], ['LTRIM', 'logs', 0, 99]);
-      if (b.erros && b.erros.length) q.push(['LPUSH', 'erros', ...b.erros], ['LTRIM', 'erros', 0, 49]);
-      if (b.done) q.push(['SET', 'job:' + b.done.id, JSON.stringify(b.done), 'EX', 600]);
-      q.push(['LPOP', 'jobs']);
-      const r = await pipe(q), j = r[r.length - 1];
-      return S(200, { job: j ? JSON.parse(j) : null });
-    }
-
-    if (!ok((req.headers.authorization || '').slice(7))) return S(401, { e: 'login' });
-
-    if (a === 'status') {
-      const [s, l, e] = await pipe([['GET', 'status'], ['LRANGE', 'logs', 0, 59], ['LRANGE', 'erros', 0, 39]]);
-      return S(200, { now: Date.now(), s: s ? JSON.parse(s) : null, l: l || [], e: e || [] });
-    }
-    if (a === 'fig') {
-      const img = String(b.img || '');
-      if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 900000) return S(400, { e: 'Imagem inválida ou grande demais' });
-      const id = crypto.randomUUID();
-      await pipe([['RPUSH', 'jobs', JSON.stringify({ id, img })], ['LTRIM', 'jobs', -5, -1]]);
-      return S(200, { id });
-    }
-    if (a === 'res') {
-      const id = String(req.query.id || '');
-      if (!/^[\w-]{36}$/.test(id)) return S(400, {});
-      const [r] = await pipe([['GET', 'job:' + id]]);
-      return S(200, { r: r ? JSON.parse(r) : null });
-    }
-    return S(404, {});
-  } catch (e) { return S(500, { e: 'Erro no servidor' }); }
-};
-const crypto = require('crypto');
-// ===== CONFIGURAÇÃO: cole aqui a URL e o token do seu banco Upstash =====
-const U = 'COLE_AQUI_A_URL';
-const T = 'COLE_AQUI_O_TOKEN';
-const PIN = '020414', BOT = 'rikonet', SEC = 'rikonet-segredo-' + PIN;
-// ========================================================================
-const pipe = async q => (await (await fetch(U + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + T }, body: JSON.stringify(q) })).json()).map(x => x.result);
-const sign = t => crypto.createHmac('sha256', SEC).update(String(t)).digest('hex');
-const ok = tk => {
-  const [t, s] = String(tk || '').split('.');
-  if (!(Number(t) > Date.now()) || !s) return false;
-  const e = sign(t);
-  return s.length === e.length && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(e));
-};
-
-module.exports = async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  const a = req.query.a, b = req.body || {}, S = (c, j) => res.status(c).json(j);
-  try {
-    if (!U.startsWith('http') || T.startsWith('COLE')) return S(500, { e: 'Cole a URL e o token do Upstash no api/index.js' });
-
-    if (a === 'login') {
-      const k = 'tries:' + String(req.headers['x-forwarded-for'] || 'x').split(',')[0].trim();
-      const [n] = await pipe([['INCR', k], ['EXPIRE', k, 900]]);
-      if (n > 5) return S(429, { e: 'Muitas tentativas. Espere 15 minutos.' });
-      if (String(b.pin) !== PIN) return S(401, { e: 'PIN errado' });
-      await pipe([['DEL', k]]);
-      const t = Date.now() + 12 * 3600 * 1000;
-      return S(200, { t: t + '.' + sign(t) });
-    }
-
-    if (a === 'bot') {
-      if (req.headers['x-bot-key'] !== BOT) return S(401, {});
-      const q = [];
-      if (b.hb) q.push(['SET', 'status', JSON.stringify({ ...b.hb, t: Date.now() })]);
-      if (b.logs && b.logs.length) q.push(['LPUSH', 'logs', ...b.logs], ['LTRIM', 'logs', 0, 99]);
-      if (b.erros && b.erros.length) q.push(['LPUSH', 'erros', ...b.erros], ['LTRIM', 'erros', 0, 49]);
-      if (b.done) q.push(['SET', 'job:' + b.done.id, JSON.stringify(b.done), 'EX', 600]);
-      q.push(['LPOP', 'jobs']);
-      const r = await pipe(q), j = r[r.length - 1];
-      return S(200, { job: j ? JSON.parse(j) : null });
-    }
-
-    if (!ok((req.headers.authorization || '').slice(7))) return S(401, { e: 'login' });
-
-    if (a === 'status') {
-      const [s, l, e] = await pipe([['GET', 'status'], ['LRANGE', 'logs', 0, 59], ['LRANGE', 'erros', 0, 39]]);
-      return S(200, { now: Date.now(), s: s ? JSON.parse(s) : null, l: l || [], e: e || [] });
-    }
-    if (a === 'fig') {
-      const img = String(b.img || '');
-      if (!/^data:image\/(jpeg|png|webp);base64,/.test(img) || img.length > 900000) return S(400, { e: 'Imagem inválida ou grande demais' });
-      const id = crypto.randomUUID();
-      await pipe([['RPUSH', 'jobs', JSON.stringify({ id, img })], ['LTRIM', 'jobs', -5, -1]]);
-      return S(200, { id });
-    }
-    if (a === 'res') {
-      const id = String(req.query.id || '');
-      if (!/^[\w-]{36}$/.test(id)) return S(400, {});
-      const [r] = await pipe([['GET', 'job:' + id]]);
-      return S(200, { r: r ? JSON.parse(r) : null });
-    }
-    return S(404, {});
-  } catch (e) { return S(500, { e: 'Erro no servidor' }); }
-};
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RikoNetInfo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=Rubik+Wet+Paint&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0a0a0a;--red:#d00000;--ok:#12a150;--soft:#f0f0f0;--e:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif;background:#fff;color:var(--ink);min-height:100dvh}
+.logo{font-family:'Rubik Wet Paint','Impact',cursive;color:var(--red);-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;letter-spacing:.02em}
+button{font:inherit;color:inherit;cursor:pointer;background:#fff;border:2px solid var(--ink)}
+#lock{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
+#lock h1{font-size:clamp(40px,12vw,72px);font-weight:400;animation:drop .9s var(--e) both}
+@keyframes drop{from{opacity:0;transform:translateY(-40px) scaleY(1.25)}}
+#dots{display:flex;gap:14px;margin:6px 0}
+#dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);transition:background .2s,transform .3s var(--e)}
+#dots i.on{background:var(--red);transform:scale(1.25)}
+#dots.shake{animation:sh .45s}
+@keyframes sh{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+#pad{display:grid;grid-template-columns:repeat(3,72px);gap:12px}
+#pad button{height:72px;border-radius:50%;font-size:24px;font-weight:600;transition:transform .15s var(--e),background .15s}
+#pad button:active{transform:scale(.88);background:var(--red);color:#fff}
+#msg{min-height:22px;color:var(--red);font-weight:600}
+#app{max-width:560px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px 110px}
+header{display:flex;justify-content:space-between;align-items:center;padding:6px 0 18px}
+header .logo{font-size:26px}
+.pill{display:flex;gap:8px;align-items:center;border:2px solid var(--ink);border-radius:99px;padding:5px 12px;font-weight:600;font-size:14px;transition:background .3s}
+.pill i{width:10px;height:10px;border-radius:50%;background:var(--red)}
+.pill.on i{background:var(--ok);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(18,161,80,.6)}100%{box-shadow:0 0 0 10px rgba(18,161,80,0)}}
+.v{display:none;opacity:0;transform:translateY(14px)}
+.v.on{display:block;animation:in .5s var(--e) forwards}
+@keyframes in{to{opacity:1;transform:none}}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{border:2px solid var(--ink);border-radius:14px;padding:14px 16px;box-shadow:4px 4px 0 var(--ink);background:#fff}
+.card small{color:#555;font-size:14px}
+.card b{display:block;font-size:30px;font-weight:800;line-height:1.15;margin-top:2px}
+.card b.r{color:var(--red)}
+h2{font-size:22px;font-weight:800;margin:0 0 12px}
+ul{list-style:none;padding:0;display:grid;gap:8px}
+li{border-left:4px solid var(--ink);background:var(--soft);padding:8px 10px;border-radius:0 8px 8px 0;font:12.5px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;animation:in .4s var(--e) both}
+#er li{border-color:var(--red);background:#fff0f0}
+li.empty{border-color:#bbb;font:15px 'Bricolage Grotesque',sans-serif;color:#555}
+.drop{display:grid;place-items:center;height:130px;border:2px dashed var(--ink);border-radius:14px;font-weight:600;cursor:pointer;transition:background .2s}
+.drop:hover{background:var(--soft)}
+#prev{display:none;width:100%;max-width:256px;aspect-ratio:1;margin:14px auto 0;border:2px solid var(--ink);border-radius:14px}
+#prev.on{display:block;animation:in .4s var(--e) both}
+#go{width:100%;margin-top:14px;padding:14px;border-radius:12px;background:var(--red);color:#fff;font-weight:800;transition:transform .15s,opacity .2s}
+#go:active{transform:scale(.97)}#go:disabled{opacity:.4}
+#out{text-align:center;margin-top:16px;display:grid;gap:10px;justify-items:center}
+#out img{width:220px;height:220px;object-fit:contain;border:2px solid var(--ink);border-radius:14px;animation:in .5s var(--e) both}
+#out a{font-weight:800;color:var(--red)}
+.spin{width:34px;height:34px;border-radius:50%;border:4px solid var(--soft);border-top-color:var(--red);animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+nav{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;padding:5px;background:#fff;border:2px solid var(--ink);border-radius:99px;box-shadow:4px 4px 0 var(--ink)}
+nav button{border:0;border-radius:99px;padding:9px 15px;font-weight:600;font-size:15px;transition:background .25s,color .25s}
+nav button.on{background:var(--ink);color:#fff}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.v.on{opacity:1;transform:none}}
+</style></head><body>
+<main id="lock"><h1 class="logo">RikoNetInfo</h1><div id="dots"></div><div id="pad"></div><p id="msg"></p></main>
+<div id="app" hidden>
+<header><span class="logo">RikoNetInfo</span><span class="pill" id="pill"><i></i><span id="pt">Verificando</span></span></header>
+<section class="v on"><div class="grid">
+<div class="card"><small>Uptime</small><b id="up">—</b></div>
+<div class="card"><small>Figurinhas</small><b id="figs">0</b></div>
+<div class="card"><small>Erros recentes</small><b id="nerr" class="r">0</b></div>
+<div class="card"><small>Última atividade</small><b id="last" style="font-size:20px">—</b></div></div></section>
+<section class="v"><h2>Logs</h2><ul id="lg"></ul></section>
+<section class="v"><h2>Erros e crashes</h2><ul id="er"></ul></section>
+<section class="v"><h2>Criar figurinha</h2>
+<label class="drop" for="file">Toque para escolher uma imagem</label>
+<input id="file" type="file" accept="image/*" hidden><canvas id="cv" width="512" height="512" hidden></canvas>
+<canvas id="prev" width="512" height="512"></canvas>
+<button id="go" disabled>Criar figurinha</button><div id="out"></div></section>
+<nav><button class="on">Painel</button><button>Logs</button><button>Erros</button><button>Figs</button></nav>
+</div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let tk=localStorage.tk,pin='',base=0,t0=0,on=false,img='';
+const api=async(a,body,q='')=>{const r=await fetch('/api?a='+a+q,{method:body?'POST':'GET',headers:{'content-type':'application/json',authorization:'Bearer '+tk},body:body&&JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(r.status===401&&a!=='login')sair();return j};
+const sair=()=>{delete localStorage.tk;location.reload()};
+for(let i=0;i<6;i++)$('#dots').append(document.createElement('i'));
+['1','2','3','4','5','6','7','8','9','','0','⌫'].forEach(k=>{const b=document.createElement('button');b.textContent=k;if(!k)b.style.visibility='hidden';b.onclick=()=>tecla(k);$('#pad').append(b)});
+const draw=()=>[...$('#dots').children].forEach((d,i)=>d.classList.toggle('on',i<pin.length));
+function tecla(k){if(k==='⌫')pin=pin.slice(0,-1);else if(pin.length<6)pin+=k;$('#msg').textContent='';draw();if(pin.length===6)entrar()}
+addEventListener('keydown',e=>{if($('#lock').hidden)return;if(/^\d$/.test(e.key))tecla(e.key);if(e.key==='Backspace')tecla('⌫')});
+async function entrar(){const j=await api('login',{pin});if(j.t){tk=localStorage.tk=j.t;abrir()}else{$('#msg').textContent=j.e||'PIN errado';$('#dots').classList.add('shake');setTimeout(()=>{$('#dots').classList.remove('shake');pin='';draw()},500)}}
+const fmt=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/3600)+'h '+String(Math.floor(s%3600/60)).padStart(2,'0')+'m '+String(s%60).padStart(2,'0')+'s'};
+const upt=()=>{$('#up').textContent=on?fmt(base+performance.now()-t0):'—'};
+const lista=(el,a,vazio)=>{$(el).innerHTML=a.length?a.map(x=>'<li>'+esc(x)+'</li>').join(''):'<li class="empty">'+vazio+'</li>'};
+async function carregar(){const j=await api('status');if(!j.now)return;const s=j.s;on=!!s&&j.now-s.t<75000;
+$('#pill').classList.toggle('on',on);$('#pt').textContent=on?'Online':'Offline';
+if(s){base=s.up+(j.now-s.t);t0=performance.now();$('#figs').textContent=s.figs||0;$('#last').textContent=new Date(s.t).toLocaleTimeString('pt-BR')}
+upt();$('#nerr').textContent=j.e.length;
+lista('#lg',j.l,'Nenhum log ainda. Mande um comando pro bot.');lista('#er',j.e,'Sem erros. Quando o bot falhar ou cair, aparece aqui.')}
+function abrir(){$('#lock').hidden=true;$('#app').hidden=false;carregar();setInterval(carregar,5000);setInterval(upt,1000)}
+const tabs=document.querySelectorAll('nav button'),vs=document.querySelectorAll('.v');
+tabs.forEach((b,i)=>b.onclick=()=>{tabs.forEach((x,j)=>x.classList.toggle('on',i===j));vs.forEach((v,j)=>v.classList.toggle('on',i===j))});
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const c=$('#cv'),x=c.getContext('2d'),s=Math.min(im.width,im.height);x.fillStyle='#fff';x.fillRect(0,0,512,512);x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,512,512);img=c.toDataURL('image/jpeg',.9);$('#prev').getContext('2d').drawImage(c,0,0);$('#prev').classList.add('on');$('#go').disabled=false;URL.revokeObjectURL(u)};im.src=u};
+const fim=()=>{$('#go').disabled=false;$('#go').textContent='Criar figurinha'};
+$('#go').onclick=async()=>{$('#go').disabled=true;$('#go').textContent='Criando…';$('#out').innerHTML='<div class="spin"></div>';
+const j=await api('fig',{img});if(!j.id){$('#out').textContent=j.e||'Falhou. Tente de novo.';return fim()}
+for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,2000));const r=(await api('res',null,'&id='+j.id)).r;
+if(r){if(r.ok){const u='data:image/webp;base64,'+r.webp;$('#out').innerHTML='<img src="'+u+'" alt="Figurinha pronta"><a download="rikonet.webp" href="'+u+'">Baixar figurinha</a>'}else $('#out').textContent='O bot não conseguiu: '+r.err;return fim()}}
+$('#out').textContent='O bot não respondeu. Confira se ele está online na aba Painel.';fim()};
+if(tk)abrir();
+</script></body></html>
