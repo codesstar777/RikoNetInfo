@@ -1,8 +1,9 @@
 const crypto = require('crypto');
-const U = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const T = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-const PIN = process.env.ADMIN_PIN, BOT = process.env.BOT_KEY;
-const SEC = process.env.SECRET || PIN + '|riconet';
+// ===== CONFIGURAÇÃO: cole aqui a URL e o token do seu banco Upstash =====
+const U = 'COLE_AQUI_A_URL';
+const T = 'COLE_AQUI_O_TOKEN';
+const PIN = '020414', BOT = 'rikonet', SEC = 'rikonet-segredo-' + PIN;
+// ========================================================================
 const pipe = async q => (await (await fetch(U + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + T }, body: JSON.stringify(q) })).json()).map(x => x.result);
 const sign = t => crypto.createHmac('sha256', SEC).update(String(t)).digest('hex');
 const ok = tk => {
@@ -16,7 +17,7 @@ module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const a = req.query.a, b = req.body || {}, S = (c, j) => res.status(c).json(j);
   try {
-    if (!PIN || !BOT || !U || !T) return S(500, { e: 'Faltam variáveis de ambiente na Vercel' });
+    if (!U.startsWith('http') || T.startsWith('COLE')) return S(500, { e: 'Cole a URL e o token do Upstash no api/index.js' });
 
     if (a === 'login') {
       const k = 'tries:' + String(req.headers['x-forwarded-for'] || 'x').split(',')[0].trim();
