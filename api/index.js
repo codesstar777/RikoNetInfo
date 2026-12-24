@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 // ===== CONFIGURAÇÃO: cole aqui a URL e o token do seu banco Upstash =====
-const U = 'COLE_AQUI_A_URL';
-const T = 'COLE_AQUI_O_TOKEN';
+const U = 'https://choice-worm-261980.upstash.io';
+const T = 'gQAAAAAAA_9cAAIgcDE1MjA5YTJlZjI4Y2U0YzIxYTI4NjhkMmU4OWNiYjgxYg';
 const PIN = '020414', BOT = 'rikonet', SEC = 'rikonet-segredo-' + PIN;
 // ========================================================================
 const pipe = async q => (await (await fetch(U + '/pipeline', { method: 'POST', headers: { Authorization: 'Bearer ' + T }, body: JSON.stringify(q) })).json()).map(x => x.result);
